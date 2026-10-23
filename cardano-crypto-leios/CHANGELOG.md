@@ -2,12 +2,26 @@
 
 ## 0.4.0.0
 
+* Add a type-level proof-of-possession status to `LeiosVerificationKey`
+  - Add an `IsPossessionProven` kind with `ProvenPossession` and `UnprovenPossession` type constructors
+  - Change `LeiosVerificationKey` from a type synonym to a `newtype` with an `IsPossessionProven` parameter
+  - Add `unLeiosVerificationKey`
+  - Add `deriveLeiosVerificationKey`
+  - Add `verifyLeiosPossessionProof`
+  - Change `LeiosSeat` to use `LeiosVerificationKey ProvenPossession`
+  - Rename the `UnsafeLeiosCommittee` data constructor to `LeiosCommittee`
+  - Remove `mkLeiosCommittee`
+  - Change the type of `getLeiosSeatId` to take `LeiosVerificationKey ProvenPossession`
 * `LeiosVerificationKey` and `LeiosProofOfPossession` are now encoded
   uncompressed (192 and 96 bytes), following `cardano-crypto-class`.
   `LeiosSignature` is unchanged (48 bytes).
 * Remove `leiosSignContext`: the CIP-164 DST is now fixed internally by
   `BLS12381MinSigDSIGN`, so pass `()` as the signing context to `signDSIGN` /
   `verifyDSIGN`.
+
+### `testlib`
+
+* Remove `BadPoP` from `TestSeatType`
 
 ## 0.3.0.0
 
