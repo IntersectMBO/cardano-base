@@ -2,8 +2,12 @@
 
 ## 0.1.7.0
 
-* Add `Data.Bitmap`: MSB-first bitmap over `ByteString` for a given number of
-  indexes, the bit convention of the Leios certificate bitfield (CIP-164)
+* Add `Data.Bitmap.Strict`: MSB-first bitmap over a `ByteArray` with a fixed
+  number of bits (CIP-164 bit convention), well-formed by construction: exact
+  length and zero padding bits. Build it with `fromIndices` or validate raw
+  bytes with `mkBitmap` (`maskPadding` first, for formats that ignore padding
+  bits); read it with `toIndices`, `numSetBits`,
+  `bitmapRawByteArray` and `bitmapNumBits`
 
 ## 0.1.6.0
 
