@@ -2,6 +2,11 @@
 
 ## 0.4.0.0
 
+* `aggregateLeiosCert` and `verifyLeiosCert` write and read the `BitField` with
+  `Data.Bitmap.Strict` from `cardano-strict-containers`. The type, its bytes
+  and what `verifyLeiosCert` accepts are unchanged.
+* `aggregateLeiosCert` reports an empty contribution set with the new
+  `AggregationError` constructor `NoSigners` instead of `BLSAggregationFailed`.
 * Add a type-level proof-of-possession status to `LeiosVerificationKey`
   - Add an `IsPossessionProven` kind with `ProvenPossession` and `UnprovenPossession` type constructors
   - Change `LeiosVerificationKey` from a type synonym to a `newtype` with an `IsPossessionProven` parameter
