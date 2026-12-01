@@ -4,6 +4,12 @@
 
 * Add `byteArrayFromLazyByteString` and `byteArrayToLazyByteString`
 
+### `testlib`
+
+* `genByteArray` now produces both pinned and unpinned arrays
+* `genByteString` now produces slices of larger buffers
+* `genLazyByteString` now produces values made of many small chunks
+
 ## 0.1.7.1
 
 ### `testlib`
