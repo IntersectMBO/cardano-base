@@ -56,8 +56,13 @@ genByteArray n = do
       unsafeFreezeByteArray mba
 #endif
 
+-- | This is an efficient `ByteString` generator, that also exercises sliced representation
 genByteString :: Int -> Gen BS.ByteString
-genByteString n = MkGen $ \r _ -> runStateGen_ r $ uniformByteStringM n
+genByteString n = do
+  before <- choose (0, 16)
+  after <- choose (0, 16)
+  BS.take n . BS.drop before
+    <$> MkGen (\r _ -> runStateGen_ r $ uniformByteStringM (before + n + after))
 
 -- | This is an efficient lazy `ByteString` generator, that produces many small chunks
 genLazyByteString :: Int -> Gen BSL.ByteString
