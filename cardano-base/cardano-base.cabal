@@ -83,13 +83,17 @@ test-suite tests
   hs-source-dirs: test
   main-is: Main.hs
   other-modules:
+    Test.Cardano.Base.BytesSpec
     Test.Cardano.Base.IP
 
   build-depends:
+    QuickCheck,
     aeson,
     aeson-qq,
-    cardano-base,
+    bytestring,
+    cardano-base:{cardano-base, testlib},
     hspec,
+    primitive,
 
   ghc-options:
     -threaded

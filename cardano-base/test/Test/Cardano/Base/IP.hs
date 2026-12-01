@@ -2,7 +2,7 @@
 {-# LANGUAGE QuasiQuotes #-}
 {-# LANGUAGE TypeApplications #-}
 
-module Test.Cardano.Base.IP (tests) where
+module Test.Cardano.Base.IP (spec) where
 
 import Cardano.Base.IP
 import Control.Exception (evaluate)
@@ -14,8 +14,8 @@ isError :: Result a -> Bool
 isError (Error _) = True
 isError _ = False
 
-tests :: Spec
-tests = describe "IP" $ do
+spec :: Spec
+spec = describe "IP" $ do
   describe "IPv4" $ do
     it "Show instance" $ do
       show (toIPv4 [192, 168, 1, 1]) `shouldBe` "\"192.168.1.1\""
