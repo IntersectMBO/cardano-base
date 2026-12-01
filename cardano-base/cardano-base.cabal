@@ -72,7 +72,7 @@ library testlib
     bytestring,
     cardano-base,
     hspec,
-    mempack,
+    primitive,
     quickcheck-classes,
     random,
     tree-diff,
