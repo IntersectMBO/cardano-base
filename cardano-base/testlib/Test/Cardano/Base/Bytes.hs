@@ -1,3 +1,4 @@
+{-# LANGUAGE BangPatterns #-}
 {-# LANGUAGE CPP #-}
 
 module Test.Cardano.Base.Bytes (
@@ -38,8 +39,16 @@ genByteArray n = byteArrayFromShortByteString <$> genShortByteString n
 genByteString :: Int -> Gen BS.ByteString
 genByteString n = MkGen $ \r _ -> runStateGen_ r $ uniformByteStringM n
 
+-- | This is an efficient lazy `ByteString` generator, that produces many small chunks
 genLazyByteString :: Int -> Gen BSL.ByteString
-genLazyByteString n = BSL.fromStrict <$> genByteString n
+genLazyByteString = go []
+  where
+    go !acc k
+      | k <= 0 = pure (BSL.fromChunks acc)
+      | otherwise = do
+          c <- choose (1, k)
+          chunk <- genByteString c
+          go (chunk : acc) (k - c)
 
 genShortByteString :: Int -> Gen SBS.ShortByteString
 #if MIN_VERSION_random(1,3,0)
