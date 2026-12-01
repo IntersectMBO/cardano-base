@@ -20,7 +20,8 @@ module Cardano.Crypto.Leios (
   LeiosDSIGN,
   LeiosSigningKey,
   LeiosProofOfPossession,
-  LeiosVerificationKey (unLeiosVerificationKey),
+  LeiosVerificationKey,
+  unLeiosVerificationKey,
   IsPossessionProven (..),
   mkLeiosVerificationKey,
   deriveLeiosVerificationKey,
@@ -115,10 +116,13 @@ type LeiosSigningKey = SignKeyDSIGN LeiosDSIGN
 type data IsPossessionProven = ProvenPossession | UnprovenPossession
 
 newtype LeiosVerificationKey (pp :: IsPossessionProven)
-  = LeiosVerificationKey {unLeiosVerificationKey :: VerKeyDSIGN LeiosDSIGN}
+  = LeiosVerificationKey (VerKeyDSIGN LeiosDSIGN)
   deriving newtype (Eq, Show, NFData, NoThunks, Generic)
 
 type role LeiosVerificationKey nominal
+
+unLeiosVerificationKey :: LeiosVerificationKey pp -> VerKeyDSIGN LeiosDSIGN
+unLeiosVerificationKey (LeiosVerificationKey vk) = vk
 
 mkLeiosVerificationKey :: VerKeyDSIGN LeiosDSIGN -> LeiosVerificationKey UnprovenPossession
 mkLeiosVerificationKey = LeiosVerificationKey
