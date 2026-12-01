@@ -26,8 +26,8 @@ module Cardano.Crypto.Leios (
   mkLeiosVerificationKey,
   deriveLeiosVerificationKey,
   verifyLeiosPossessionProof,
-  coerceLeiosVerificationKey,
-  unsafeCoerceLeiosVerificationKey,
+  unproveLeiosVerificationKey,
+  unsafeProveLeiosVerificationKey,
   LeiosSignature,
   leiosSignatureSize,
   leiosSignatureToBytes,
@@ -145,15 +145,15 @@ verifyLeiosPossessionProof (LeiosVerificationKey lvk) pop =
   LeiosVerificationKey lvk <$ verifyPossessionProofDSIGN lvk pop
 
 -- | This is always safe, because we're just discarding information
-coerceLeiosVerificationKey ::
+unproveLeiosVerificationKey ::
   LeiosVerificationKey ProvenPossession -> LeiosVerificationKey UnprovenPossession
-coerceLeiosVerificationKey = coerce
+unproveLeiosVerificationKey = coerce
 
 -- | This is a temporary measure until Ledger's `psFutureStakePoolParams` is reworked.
 -- Use it only when the proof of possession is already known by other means.
-unsafeCoerceLeiosVerificationKey ::
+unsafeProveLeiosVerificationKey ::
   LeiosVerificationKey UnprovenPossession -> LeiosVerificationKey ProvenPossession
-unsafeCoerceLeiosVerificationKey = coerce
+unsafeProveLeiosVerificationKey = coerce
 
 type LeiosSignature = SigDSIGN LeiosDSIGN
 
