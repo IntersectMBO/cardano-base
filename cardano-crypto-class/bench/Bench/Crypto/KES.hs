@@ -1,3 +1,4 @@
+{-# LANGUAGE AllowAmbiguousTypes #-}
 {-# LANGUAGE FlexibleContexts #-}
 {-# LANGUAGE OverloadedStrings #-}
 {-# LANGUAGE PolyKinds #-}
@@ -11,10 +12,13 @@ module Bench.Crypto.KES (
   benchmarks,
 ) where
 
+import Data.Foldable (traverse_)
 import Data.Maybe (fromJust)
 import Data.Proxy
 
 import Control.DeepSeq
+import Control.Exception (evaluate)
+import Data.IORef (newIORef, readIORef, writeIORef)
 
 import Cardano.Crypto.DSIGN.Ed25519
 import Cardano.Crypto.Hash.Blake2b
@@ -55,7 +59,7 @@ benchmarks =
 {-# NOINLINE benchKES #-}
 benchKES ::
   forall (proxy :: forall k. k -> Type) v.
-  ( KESAlgorithm v
+  ( UnsoundKESAlgorithm v
   , ContextKES v ~ ()
   , Signable v BS.ByteString
   , NFData (SignKeyKES v)
@@ -72,11 +76,16 @@ benchKES _ lbl msg =
     [ bench "genKey" $
         nfIO $
           genKeyKES @v testSeedML >>= forgetSignKeyKES @v
-    , env (genKeyKES @v testSeedML) $ \signKey ->
+    , -- Every run gets its own copy of the signing key, which is forgotten
+      -- in the cleanup. A key from 'env' is shared by all runs, so it must not
+      -- be forgotten inside the timed action. The copy is deserialised rather
+      -- than generated, because 'genKeyKES' is ~100x slower than 'signKES'.
+      env (serialisedSignKey @v) $ \skBytes ->
         bench "signKES" $
-          nfIO $ do
-            sig <- signKES @v () 0 msg signKey
-            sig <$ forgetSignKeyKES signKey
+          perRunEnvWithCleanup
+            (deserialiseSignKey @v skBytes)
+            forgetSignKeyKES
+            (\signKey -> signKES @v () 0 msg signKey >>= evaluate . force)
     , let prepSignedEnv = do
             signKey <- genKeyKES @v testSeedML
             verKey <- deriveVerKeyKES signKey
@@ -86,9 +95,27 @@ benchKES _ lbl msg =
        in env prepSignedEnv $ \ ~(verKey, sig) ->
             bench "verifyKES" $
               nf (verifyKES @v () verKey 0 msg) sig
-    , env (genKeyKES @v testSeedML) $ \signKey ->
+    , -- The updated key is stashed in an 'IORef' so that it can be forgotten
+      -- in the cleanup, outside of the measured time.
+      env (serialisedSignKey @v) $ \skBytes ->
         bench "updateKES" $
-          nfIO $ do
-            sk <- fromJust <$> updateKES () signKey 0
-            sk <$ forgetSignKeyKES signKey
+          perRunEnvWithCleanup
+            ((,) <$> deserialiseSignKey @v skBytes <*> newIORef Nothing)
+            ( \(signKey, ref) -> do
+                forgetSignKeyKES signKey
+                readIORef ref >>= traverse_ forgetSignKeyKES
+            )
+            ( \(signKey, ref) ->
+                updateKES () signKey 0 >>= evaluate . force >>= writeIORef ref
+            )
     ]
+
+-- | A signing key generated from 'testSeedML', serialised so that each
+-- benchmark run can cheaply make its own copy with 'deserialiseSignKey'.
+serialisedSignKey :: forall v. UnsoundKESAlgorithm v => IO BS.ByteString
+serialisedSignKey = do
+  signKey <- genKeyKES @v testSeedML
+  rawSerialiseSignKeyKES signKey <* forgetSignKeyKES signKey
+
+deserialiseSignKey :: forall v. UnsoundKESAlgorithm v => BS.ByteString -> IO (SignKeyKES v)
+deserialiseSignKey = fmap fromJust . rawDeserialiseSignKeyKES
