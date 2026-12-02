@@ -26,7 +26,6 @@ import Cardano.Crypto.Libsodium as NaCl
 import Cardano.Crypto.Libsodium.MLockedSeed
 import Criterion
 import qualified Data.ByteString as BS (ByteString, length)
-import Data.Either (fromRight)
 import Data.Kind (Type)
 import GHC.TypeLits (KnownNat)
 import System.IO.Unsafe (unsafePerformIO)
@@ -86,7 +85,7 @@ benchKES _ lbl msg =
             pure (verKey, sig)
        in env prepSignedEnv $ \ ~(verKey, sig) ->
             bench "verifyKES" $
-              nf (fromRight . verifyKES @v () verKey 0 typicalMsg) sig
+              nf (verifyKES @v () verKey 0 msg) sig
     , env (genKeyKES @v testSeedML) $ \signKey ->
         bench "updateKES" $
           nfIO $ do
