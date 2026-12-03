@@ -80,7 +80,7 @@ benchKES _ lbl msg =
       -- in the cleanup. A key from 'env' is shared by all runs, so it must not
       -- be forgotten inside the timed action. The copy is deserialised rather
       -- than generated, because 'genKeyKES' is ~100x slower than 'signKES'.
-      env (serialisedSignKey @v) $ \skBytes ->
+      env (genSerialisedSignKey @v) $ \skBytes ->
         bench "signKES" $
           perRunEnvWithCleanup
             (deserialiseSignKey @v skBytes)
@@ -97,7 +97,7 @@ benchKES _ lbl msg =
               nf (verifyKES @v () verKey 0 msg) sig
     , -- The updated key is stashed in an 'IORef' so that it can be forgotten
       -- in the cleanup, outside of the measured time.
-      env (serialisedSignKey @v) $ \skBytes ->
+      env (genSerialisedSignKey @v) $ \skBytes ->
         bench "updateKES" $
           perRunEnvWithCleanup
             ((,) <$> deserialiseSignKey @v skBytes <*> newIORef Nothing)
@@ -112,8 +112,8 @@ benchKES _ lbl msg =
 
 -- | A signing key generated from 'testSeedML', serialised so that each
 -- benchmark run can cheaply make its own copy with 'deserialiseSignKey'.
-serialisedSignKey :: forall v. UnsoundKESAlgorithm v => IO BS.ByteString
-serialisedSignKey = do
+genSerialisedSignKey :: forall v. UnsoundKESAlgorithm v => IO BS.ByteString
+genSerialisedSignKey = do
   signKey <- genKeyKES @v testSeedML
   rawSerialiseSignKeyKES signKey <* forgetSignKeyKES signKey
 
