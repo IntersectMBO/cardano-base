@@ -1,5 +1,13 @@
 # Changelog for `cardano-crypto-leios`
 
+## 0.4.0.0
+
+* `aggregateLeiosCert` builds the `BitField` with `Data.Bitmap.Strict.fromIndices`
+  from `cardano-strict-containers`. The type, its bytes and what
+  `verifyLeiosCert` accepts are unchanged.
+* `aggregateLeiosCert` reports an empty contribution set with the new
+  `AggregationError` constructor `NoSigners` instead of `BLSAggregationFailed`.
+
 ## 0.3.0.0
 
 * `LeiosVerificationKey` and `LeiosProofOfPossession` are now encoded

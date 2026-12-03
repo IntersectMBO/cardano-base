@@ -287,15 +287,12 @@ prop_aggregateLeiosCert_bitfield_fits_max_committee = property $ do
          in counterexample ("bitfield of " <> show numBytes <> " bytes") $
               numBytes <= (maxLeiosCommitteeSize + 7) `div` 8
 
--- | Aggregating an empty contribution set must fail: the underlying BLS
--- 'aggregateSigsDSIGN' rejects the empty input, which surfaces as
--- 'BLSAggregationFailed'. We don't pin the exact message string.
+-- | Aggregating an empty contribution set fails with 'NoSigners': a certificate
+-- names at least one signer.
 prop_aggregateLeiosCert_rejects_empty :: Property
 prop_aggregateLeiosCert_rejects_empty = property $ do
   TestCommittee {committee} <- genCommittee
-  pure $ case aggregateLeiosCert committee Map.empty of
-    Left BLSAggregationFailed {} -> property True
-    other -> counterexample (show other) (property False)
+  pure $ aggregateLeiosCert committee Map.empty === Left NoSigners
 
 -- | Every committee member gets a seat with its weight regardless of its key,
 -- and a seat keeps its key exactly when a valid key was registered with a

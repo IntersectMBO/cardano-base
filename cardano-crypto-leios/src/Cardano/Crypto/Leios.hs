@@ -62,11 +62,13 @@ import Cardano.Crypto.DSIGN (
 import Cardano.Crypto.DSIGN.BLS12381 (BLS12381MinSigDSIGN)
 import Cardano.Crypto.Util (SignableRepresentation)
 import Control.DeepSeq (NFData)
-import Control.Monad (forM_, when)
+import Control.Monad (when)
 import Data.Array.Byte (ByteArray)
 import Data.Bifunctor (first)
-import Data.Bits (setBit, shiftR, testBit, (.&.))
+import qualified Data.Bitmap.Strict as Bitmap
+import Data.Bits (testBit)
 import Data.ByteString (ByteString)
+import Data.Coerce (coerce)
 import Data.Data (Proxy (..))
 import Data.Function ((&))
 import Data.Functor ((<&>))
@@ -75,15 +77,7 @@ import Data.Map.Strict (Map)
 import qualified Data.Map.Strict as Map
 import Data.Maybe (isNothing)
 import Data.Maybe.Strict (StrictMaybe (..))
-import Data.Primitive.ByteArray (
-  fillByteArray,
-  indexByteArray,
-  newByteArray,
-  readByteArray,
-  runByteArray,
-  sizeofByteArray,
-  writeByteArray,
- )
+import Data.Primitive.ByteArray (indexByteArray, sizeofByteArray)
 import Data.Text (Text)
 import qualified Data.Text as T
 import Data.Vector.Strict (Vector)
@@ -210,7 +204,9 @@ data LeiosCert = LeiosCert
   deriving anyclass (NFData, NoThunks)
 
 data AggregationError
-  = -- | One or more voter indices in the sigs are past the committee bound.
+  = -- | No signature to aggregate: a certificate names at least one signer.
+    NoSigners
+  | -- | One or more voter indices in the sigs are past the committee bound.
     VoterIdsOutOfBounds (NonEmpty LeiosSeatId)
   | -- | The certificate would have more than 'maxLeiosCommitteeSize' seats, so
     -- 'LeiosSeatId' cannot address all of them.
@@ -236,31 +232,20 @@ aggregateLeiosCert committee sigs = do
   case nonEmpty outOfBoundsVoterIds of
     Just vs -> Left (VoterIdsOutOfBounds vs)
     Nothing -> pure ()
+  signerIds <- maybe (Left NoSigners) Right $ nonEmpty (Map.keys sigs)
   leiosCertSignature <-
     first (BLSAggregationFailed . T.pack) $
       aggregateSigsDSIGN (Map.elems sigs)
-  pure LeiosCert {leiosCertSigners, leiosCertSignature}
+  -- Every seat is in range, so the bitmap cannot fail to build.
+  signers <-
+    maybe (Left (VoterIdsOutOfBounds signerIds)) Right $
+      Bitmap.fromIndices n (coerce @(NonEmpty LeiosSeatId) @(NonEmpty Word16) signerIds)
+  pure LeiosCert {leiosCertSigners = BitField (Bitmap.bitmapRawByteArray signers), leiosCertSignature}
   where
     outOfBoundsVoterIds =
       [vid | vid <- Map.keys sigs, isNothing $ resolveLeiosSeat committee vid]
 
-    -- Builds directly into a mutable 'ByteArray' via a single allocation and
-    -- writes one bit per member of the input set.
-    leiosCertSigners = BitField $ runByteArray $ do
-      mba <- newByteArray len
-      fillByteArray mba 0 len 0
-      forM_ (Map.keys sigs) $ \(LeiosSeatId i) -> do
-        let idx = fromIntegral @Word16 @Int i
-        when (idx < n) $ do
-          let byteIx = idx `shiftR` 3
-              bitIx = 7 - (idx .&. 7)
-          b <- readByteArray @Word8 mba byteIx
-          writeByteArray mba byteIx (b `setBit` bitIx)
-      pure mba
-
     n = leiosCommitteeSize committee
-
-    len = (n + 7) `div` 8
 
 data VerificationError
   = -- | 'leiosCertSigners' is not @⌈leiosCommitteeSize\/8⌉@ bytes, so its bits do

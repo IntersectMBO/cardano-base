@@ -1,8 +1,16 @@
 # Changelog for `cardano-strict-containers`
 
-## 0.1.6.1
+## 0.1.7.0
 
-*
+* Add `Data.Bitmap.Strict`: MSB-first bitmap over a `ByteArray` with a fixed
+  number of bits (CIP-164 bit convention), well-formed by construction: exact
+  length and zero padding bits. Build it with `fromIndices` or validate raw
+  bytes with `mkBitmap`; read it with `toIndices`, `numSetBits`, `maxSetIndex`,
+  `bitmapRawByteArray` and `bitmapNumBits`
+* Add `Data.Bitmap.Strict.NonEmpty`: the same bitmap with at least one bit set,
+  built with `fromIndices` or `mkNonEmptyBitmap`, or converted with `nonEmpty`
+  and `toBitmap`; `toIndices` gives an `NEIntSet`
+* Add `Data.Bitmap.Strict.Internal`, the representation shared by both
 
 ## 0.1.6.0
 
