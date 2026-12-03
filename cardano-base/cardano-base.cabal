@@ -1,6 +1,6 @@
 cabal-version: 3.0
 name: cardano-base
-version: 0.1.7.1
+version: 0.1.8.0
 synopsis: Various utilities for Cardano
 description: Various utilities for Cardano.
 category:
@@ -53,6 +53,7 @@ library
     iproute,
     mempack,
     nothunks,
+    primitive >=0.8,
     text,
 
 library testlib
@@ -71,7 +72,7 @@ library testlib
     bytestring,
     cardano-base,
     hspec,
-    mempack,
+    primitive,
     quickcheck-classes,
     random,
     tree-diff,
@@ -82,13 +83,17 @@ test-suite tests
   hs-source-dirs: test
   main-is: Main.hs
   other-modules:
+    Test.Cardano.Base.BytesSpec
     Test.Cardano.Base.IP
 
   build-depends:
+    QuickCheck,
     aeson,
     aeson-qq,
-    cardano-base,
+    bytestring,
+    cardano-base:{cardano-base, testlib},
     hspec,
+    primitive,
 
   ghc-options:
     -threaded
