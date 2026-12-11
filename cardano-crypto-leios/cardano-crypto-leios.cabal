@@ -87,3 +87,18 @@ test-suite tests
   ghc-options:
     -threaded
     -rtsopts
+
+benchmark bench
+  import: base, project-config
+  type: exitcode-stdio-1.0
+  hs-source-dirs: bench
+  main-is: Main.hs
+  build-depends:
+    QuickCheck,
+    bytestring,
+    cardano-crypto-class >=2.6,
+    cardano-crypto-leios:{cardano-crypto-leios, testlib},
+    containers,
+    criterion,
+
+  ghc-options: -threaded
