@@ -25,7 +25,7 @@ import Data.Proxy (Proxy (..))
 import System.IO.Unsafe (unsafePerformIO)
 import Test.Crypto.Instances ()
 import Test.HUnit (assertBool, assertEqual)
-import Test.Hspec (Spec, describe, it)
+import Test.Hspec (Spec, describe, it, shouldBe)
 import Test.Hspec.QuickCheck (prop)
 import Test.QuickCheck (
   Arbitrary (..),
@@ -134,6 +134,15 @@ testBLSCurve name _ taintPoint =
       testRoundTripEither @(BLS.Point curve)
         BLS.blsSerialize
         (BLS.blsDeserializeUnchecked >=> BLS.checkInGroup)
+    prop "deserialization rejects a compressed point padded to the serialized size" $
+      \(a :: BLS.Point curve) -> do
+        let compressed = BLS.blsCompress a
+            serializedSize = BLS.serializedSizePoint (Proxy @curve)
+            padded = compressed <> BS.replicate (serializedSize - BS.length compressed) 0
+        BS.length padded `shouldBe` serializedSize
+        BLS.blsUncompress @curve compressed `shouldBe` Right a
+        BLS.blsDeserializeUnchecked @curve padded `shouldBe` Left BLS.BLST_BAD_ENCODING
+        BLS.blsDeserialize @curve padded `shouldBe` Left BLS.BLST_BAD_ENCODING
     -- Unchecked operations on points in the subgroup: they agree with their
     -- checked counterparts.
     prop "unchecked addition agrees with addition" $ \(a :: BLS.Point curve) b ->

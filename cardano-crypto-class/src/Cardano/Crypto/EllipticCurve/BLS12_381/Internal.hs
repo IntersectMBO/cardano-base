@@ -198,7 +198,7 @@ where
 
 import Cardano.Crypto.PinnedSizedBytes (PinnedSizedBytes, psbCreate, psbCreateResult, psbUseAsCPtr)
 import Control.DeepSeq (NFData (..))
-import Data.Bits (shiftL, shiftR, (.|.))
+import Data.Bits (shiftL, shiftR, (.&.), (.|.))
 import Data.ByteString (ByteString)
 import qualified Data.ByteString as BS
 import qualified Data.ByteString.Internal as BSI
@@ -1001,7 +1001,12 @@ blsDeserializeUnchecked ::
   forall curve. BLS curve => ByteString -> Either BLSTError (UncheckedPoint curve)
 blsDeserializeUnchecked bs = unsafePerformIO $ do
   BSU.unsafeUseAsCStringLen bs $ \(bytes, numBytes) ->
-    if numBytes == serializedSizePoint (Proxy @curve)
+    -- blst's deserialization accepts both compressed and uncompressed points;
+    -- when the compression flag (the top bit of the first byte) is set it decompresses
+    -- the first 'compressedSizePoint' bytes and ignores the rest. We reject that,
+    -- and decode only the uncompressed encoding, as blst's Rust bindings do:
+    -- https://github.com/supranational/blst/blob/8c7db7fe8d2ce6e76dc398ebd4d475c0ec564355/bindings/rust/src/lib.rs#L870-L871
+    if numBytes == serializedSizePoint (Proxy @curve) && BSU.unsafeHead bs .&. 0x80 == 0
       then do
         (err, affine) <- withNewAffine $ \ap -> c_blst_deserialize ap bytes
         if err /= 0
