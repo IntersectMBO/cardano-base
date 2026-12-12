@@ -26,6 +26,7 @@ import Cardano.Crypto.Leios (
   resolveLeiosSeat,
   verifyLeiosCert,
  )
+import Data.Bits (complementBit, setBit, shiftR, (.&.), (.|.))
 import qualified Data.ByteString as BS
 import Data.Foldable (toList)
 import Data.List (uncons)
@@ -33,7 +34,7 @@ import Data.List.NonEmpty (NonEmpty (..))
 import Data.Map.Strict (Map)
 import qualified Data.Map.Strict as Map
 import Data.Maybe.Strict (StrictMaybe (..), isSJust)
-import Data.Primitive.ByteArray (byteArrayFromList, sizeofByteArray)
+import Data.Primitive.ByteArray (byteArrayFromList, foldrByteArray, sizeofByteArray)
 import qualified Data.Vector.Strict as V
 import Data.Word (Word16, Word8)
 import Test.Cardano.Base.Bytes (genByteString)
@@ -58,9 +59,13 @@ import Test.QuickCheck (
   forAll,
   forAllShrink,
   genericShrink,
+  listOf,
   property,
+  sublistOf,
+  suchThat,
   (.&&.),
   (===),
+  (==>),
  )
 
 spec :: Spec
@@ -91,6 +96,12 @@ spec = do
           prop_verifyLeiosCert_rejects_oversized_committee
         prop "rejects a tampered bitfield" prop_verifyLeiosCert_rejects_tampered_bitfield
         prop "rejects a bit set for a seat without a key" prop_verifyLeiosCert_rejects_keyless_signer
+    describe "preserves the certificate format" $ do
+      prop "aggregateLeiosCert writes the reference bitfield" prop_aggregateLeiosCert_matches_reference
+      prop "verifyLeiosCert ignores padding bits" prop_verifyLeiosCert_ignores_padding
+      prop
+        "verifyLeiosCert rejects an empty bitfield for its weight"
+        prop_verifyLeiosCert_empty_is_insufficient_weight
 
 exampleCert :: LeiosCert
 exampleCert = case aggregateLeiosCert committee contributions of
@@ -287,15 +298,12 @@ prop_aggregateLeiosCert_bitfield_fits_max_committee = property $ do
          in counterexample ("bitfield of " <> show numBytes <> " bytes") $
               numBytes <= (maxLeiosCommitteeSize + 7) `div` 8
 
--- | Aggregating an empty contribution set must fail: the underlying BLS
--- 'aggregateSigsDSIGN' rejects the empty input, which surfaces as
--- 'BLSAggregationFailed'. We don't pin the exact message string.
+-- | Aggregating an empty contribution set fails with 'NoSigners': a certificate
+-- names at least one signer.
 prop_aggregateLeiosCert_rejects_empty :: Property
 prop_aggregateLeiosCert_rejects_empty = property $ do
   TestCommittee {committee} <- genCommittee
-  pure $ case aggregateLeiosCert committee Map.empty of
-    Left BLSAggregationFailed {} -> property True
-    other -> counterexample (show other) (property False)
+  pure $ aggregateLeiosCert committee Map.empty === Left NoSigners
 
 -- | Every committee member gets a seat with its weight regardless of its key.
 -- A seat has a key exactly when a key was requested. A seat that should have
@@ -336,6 +344,68 @@ prop_verifyLeiosCert_rejects_keyless_signer =
             ]
 
 -- * Generators and helpers
+
+-- * Preservation of the Leios certificate format
+
+--
+-- These properties pin the current behaviour of 'aggregateLeiosCert' and
+-- 'verifyLeiosCert' on the signers bitfield: the bytes written (CIP-164
+-- layout), padding bits ignored, and an empty bitfield rejected for its weight,
+-- not as malformed. Changing any of them changes the Leios certificate
+-- semantics, which needs a spec change first, not a refactoring.
+
+-- | 'aggregateLeiosCert' writes exactly the reference bitfield, for any signers.
+prop_aggregateLeiosCert_matches_reference :: Property
+prop_aggregateLeiosCert_matches_reference = property $ do
+  TestCommittee {committee, allKeys} <- genCommittee
+  signers <- sublistOf (zip [0 ..] allKeys) `suchThat` (not . null)
+  msg <- genMsg
+  pure $
+    aggregateOrFail committee (signContribs msg signers) $ \cert ->
+      signersBytes cert === refBitField (length allKeys) (map fst signers)
+
+-- | Padding bits never change the verdict, whatever the other bits say.
+prop_verifyLeiosCert_ignores_padding :: Property
+prop_verifyLeiosCert_ignores_padding = property $ do
+  TestCommittee {committee, allKeys} <- genCommittee
+  let n = length allKeys
+  msg <- genMsg
+  flips <- listOf (chooseInt (0, n - 1))
+  junk <- chooseInt (1, 255)
+  let flipSeat i bs =
+        [if b == i `div` 8 then complementBit w (7 - i `mod` 8) else w | (b, w) <- zip [0 ..] bs]
+      padMask = 0xff `shiftR` (n `mod` 8)
+  pure $
+    n `mod` 8 /= 0 ==>
+      aggregateOrFail committee (signContribs msg (zip [0 ..] allKeys)) $ \cert ->
+        let bytes = foldr flipSeat (signersBytes cert) flips
+            junked = init bytes ++ [last bytes .|. (fromIntegral junk .&. padMask)]
+         in verifyLeiosCert committee 1 msg (withSignersBytes cert junked)
+              === verifyLeiosCert committee 1 msg (withSignersBytes cert bytes)
+
+-- | A bitfield naming no signer is not malformed: it has no weight.
+prop_verifyLeiosCert_empty_is_insufficient_weight :: Property
+prop_verifyLeiosCert_empty_is_insufficient_weight = property $ do
+  TestCommittee {committee, allKeys} <- genCommittee
+  msg <- genMsg
+  let empty = replicate ((length allKeys + 7) `div` 8) 0
+  pure $
+    aggregateOrFail committee (signContribs msg (zip [0 ..] allKeys)) $ \cert ->
+      verifyLeiosCert committee 1 msg (withSignersBytes cert empty) === Left (InsufficientWeight 0)
+
+-- | Reference model of the CIP-164 signers bitfield for @n@ seats: @⌈n/8⌉@
+-- bytes, seat @i@ is bit @7 - i mod 8@ of byte @i div 8@, padding bits zero.
+refBitField :: Int -> [Int] -> [Word8]
+refBitField n seats =
+  [ foldr (flip setBit) 0 [7 - i `mod` 8 | i <- seats, i `div` 8 == b]
+  | b <- [0 .. (n + 7) `div` 8 - 1]
+  ]
+
+signersBytes :: LeiosCert -> [Word8]
+signersBytes = foldrByteArray (:) [] . bitFieldBytes . leiosCertSigners
+
+withSignersBytes :: LeiosCert -> [Word8] -> LeiosCert
+withSignersBytes cert bs = cert {leiosCertSigners = BitField (byteArrayFromList bs)}
 
 genMsg :: Gen BS.ByteString
 genMsg = chooseInt (0, 64) >>= genByteString
