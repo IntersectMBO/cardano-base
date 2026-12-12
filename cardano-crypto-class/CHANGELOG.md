@@ -2,6 +2,8 @@
 
 ## 2.7.0.0
 
+* `blsDeserialize` and `blsDeserializeUnchecked` reject an input with the
+  compression flag set.
 * Breaking: BLS12-381 DSIGN verification keys, signatures and proofs of
   possession hold an `UncheckedPoint` instead of a `Point`, and decoding them
   no longer checks subgroup membership, the expensive part of decoding. The
