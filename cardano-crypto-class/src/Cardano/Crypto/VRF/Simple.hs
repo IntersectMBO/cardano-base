@@ -9,6 +9,11 @@
 {-# LANGUAGE ScopedTypeVariables #-}
 {-# LANGUAGE TypeApplications #-}
 {-# LANGUAGE TypeFamilies #-}
+-- In `crypton >= 2.0` tha constructor `C.SEC_p112r1` is marked as
+-- deprecated which is promoted to an error in the `cabal.project`
+-- file. Therefore swith off deprecations in this module for now.
+-- See: https://github.com/IntersectMBO/cardano-base/issues/718
+{-# OPTIONS_GHC -Wno-deprecations #-}
 
 -- | Mock implementations of verifiable random functions.
 module Cardano.Crypto.VRF.Simple (
