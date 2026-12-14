@@ -11,8 +11,8 @@ repository cardano-haskell-packages
 
 -- The index-states
 index-state:
-  , hackage.haskell.org 2026-12-01T22:34:36Z
-  , cardano-haskell-packages 2026-12-01T11:38:12Z
+  , hackage.haskell.org 2026-12-14T04:19:05Z
+  , cardano-haskell-packages 2026-12-11T21:41:42Z
 
 packages:
   base-deriving-via
