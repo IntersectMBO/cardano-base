@@ -2,6 +2,12 @@
 
 ## 2.7.0.0
 
+* Fix `verifyDSIGN` for `EcdsaSecp256k1DSIGN` and `SchnorrSecp256k1DSIGN`
+  running the native verification lazily, after the buffers it reads from
+  could have been freed. This could make verification of a valid signature
+  fail depending on GC timing.
+* Breaking: the `secpEcdsaVerify` and `secpSchnorrSigVerify` bindings in
+  `Cardano.Crypto.SECP256K1.C` now return `IO CInt` instead of `CInt`.
 * `blsDeserialize` and `blsDeserializeUnchecked` reject an input with the
   compression flag set.
 * Breaking: BLS12-381 DSIGN verification keys, signatures and proofs of

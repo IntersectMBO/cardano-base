@@ -199,10 +199,11 @@ instance DSIGNAlgorithm EcdsaSecp256k1DSIGN where
       psbUseAsSizedPtr sigBytes $ \sigp ->
         psbUseAsSizedPtr vkBytes $ \vkp ->
           withForeignPtr secpCtxPtr $ \ctx -> do
-            let res = secpEcdsaVerify ctx sigp psp vkp
-            pure $ case res of
-              0 -> Left "verifyDSIGN: Incorrect or unparseable SigDSIGN EcdsaSecp256k1DSIGN"
-              _ -> Right ()
+            res <- secpEcdsaVerify ctx sigp psp vkp
+            pure $
+              if res == 0
+                then Left "verifyDSIGN: Incorrect or unparseable SigDSIGN EcdsaSecp256k1DSIGN"
+                else Right ()
   genKeyDSIGN seed = runMonadRandomWithSeed seed $ do
     bs <- getRandomBytes 32
     case rawDecodeFixedSized bs of

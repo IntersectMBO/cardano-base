@@ -153,19 +153,19 @@ instance DSIGNAlgorithm SchnorrSecp256k1DSIGN where
     unsafeDupablePerformIO . psbUseAsSizedPtr pubkeyPSB $ \pkp ->
       psbUseAsSizedPtr sigPSB $ \sigp -> do
         let bs = getSignableRepresentation msg
-        res <- useAsCStringLen bs $ \(msgp, msgLen) ->
-          withForeignPtr secpCtxPtr $ \ctx ->
-            pure $
+        useAsCStringLen bs $ \(msgp, msgLen) ->
+          withForeignPtr secpCtxPtr $ \ctx -> do
+            res <-
               secpSchnorrSigVerify
                 ctx
                 sigp
                 (castPtr msgp)
                 (fromIntegral @Int @CSize msgLen)
                 pkp
-        pure $
-          if res == 0
-            then Left "SigDSIGN SchnorrSecp256k1DSIGN failed to verify."
-            else pure ()
+            pure $
+              if res == 0
+                then Left "SigDSIGN SchnorrSecp256k1DSIGN failed to verify."
+                else Right ()
   {-# NOINLINE genKeyDSIGN #-}
   genKeyDSIGN seed =
     SignKeySchnorrSecp256k1 $
