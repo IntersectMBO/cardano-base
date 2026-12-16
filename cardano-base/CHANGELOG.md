@@ -1,5 +1,9 @@
 # Changelog for `cardano-base`
 
+## 0.1.8.1
+
+*
+
 ## 0.1.8.0
 
 * Add `byteArrayFromLazyByteString` and `byteArrayToLazyByteString`
