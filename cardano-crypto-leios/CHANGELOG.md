@@ -1,5 +1,9 @@
 # Changelog for `cardano-crypto-leios`
 
+## 0.4.0.1
+
+*
+
 ## 0.4.0.0
 
 * Add a type-level proof-of-possession status to `LeiosVerificationKey`

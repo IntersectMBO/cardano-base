@@ -1,5 +1,9 @@
 # Changelog for `cardano-crypto-class`
 
+## 2.7.0.1
+
+*
+
 ## 2.7.0.0
 
 * `blsDeserialize` and `blsDeserializeUnchecked` reject an input with the
