@@ -40,11 +40,10 @@ library
     bytestring,
     cardano-binary,
     cardano-crypto-class >=2.6,
-    cardano-strict-containers,
+    cardano-strict-containers >=0.1.7,
     containers,
     deepseq,
     nothunks,
-    primitive >=0.7.3,
     text,
     vector,
 
