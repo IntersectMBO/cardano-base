@@ -75,6 +75,7 @@ import Cardano.Crypto.DSIGN (
   verifyPossessionProofDSIGN,
  )
 import Cardano.Crypto.DSIGN.BLS12381 (BLS12381MinSigDSIGN)
+import Cardano.Crypto.Hash (Blake2b_224, Hash)
 import Cardano.Crypto.Util (SignableRepresentation)
 import Control.DeepSeq (NFData)
 import Control.Monad (forM_, when, (<=<))
@@ -204,6 +205,7 @@ newtype LeiosSeatId = LeiosSeatId {leiosSeatIndex :: Word16}
 data LeiosSeat = LeiosSeat
   { seatWeight :: !Weight
   , seatVKey :: !(StrictMaybe (LeiosVerificationKey ProvenPossession))
+  , seatPool :: Hash Blake2b_224 ()
   }
   deriving stock (Show, Eq, Generic)
   deriving anyclass (NFData, NoThunks)
@@ -358,7 +360,7 @@ verifyLeiosCert committee weightRequired msg cert = do
   -- Set bits are in-bounds by construction, so each resolves to a keyed or keyless seat.
   let seats = [(vid, resolveLeiosSeat committee vid) | vid <- bitFieldMembers cert.leiosCertSigners]
   -- Reject all keyless-seat bits up front, before any weight is counted.
-  case nonEmpty [vid | (vid, Just (LeiosSeat _ SNothing)) <- seats] of
+  case nonEmpty [vid | (vid, Just (LeiosSeat _ SNothing _)) <- seats] of
     Just keyless -> Left (SignerWithoutKey keyless)
     Nothing -> Right ()
   let (weightReceived, vks) = foldr accumSigner (0, []) [seat | (_, Just seat) <- seats]
@@ -374,7 +376,7 @@ verifyLeiosCert committee weightRequired msg cert = do
     n = leiosCommitteeSize committee
 
     -- Keyless seats already rejected above; 'SNothing' just keeps the total honest.
-    accumSigner (LeiosSeat w' vk) (!w, !ks) =
+    accumSigner (LeiosSeat w' vk _) (!w, !ks) =
       case vk of
         SJust k -> (w + w', k : ks)
         SNothing -> (w, ks)

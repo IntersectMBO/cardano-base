@@ -1,8 +1,12 @@
 # Changelog for `cardano-crypto-leios`
 
-## 0.4.0.1
+## 0.5.0.0
 
-*
+* Add `seatPool` to `LeiosSeat`
+
+### `testlib`
+
+* Add `genPoolId`
 
 ## 0.4.0.0
 

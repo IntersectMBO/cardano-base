@@ -1,4 +1,5 @@
 {-# LANGUAGE NamedFieldPuns #-}
+{-# LANGUAGE RecordWildCards #-}
 {-# LANGUAGE TypeApplications #-}
 
 -- | QuickCheck generators for 'Cardano.Crypto.Leios' types, intended for
@@ -20,6 +21,7 @@ import Cardano.Crypto.DSIGN (
   seedSizeDSIGN,
   signDSIGN,
  )
+import Cardano.Crypto.Hash (Blake2b_224, Hash, hashFromByteStringM, hashSize)
 import Cardano.Crypto.Leios (
   LeiosCert,
   LeiosCommittee (..),
@@ -32,6 +34,8 @@ import Cardano.Crypto.Leios (
   aggregateLeiosCert,
   deriveLeiosVerificationKey,
  )
+import Cardano.Crypto.Seed (getSeedBytes)
+import Control.Monad.Trans.Fail.String (errorFail)
 import qualified Data.Map.Strict as Map
 import Data.Maybe.Strict (StrictMaybe (..))
 import Data.Proxy (Proxy (Proxy))
@@ -50,6 +54,13 @@ genLeiosSigningKey :: Gen LeiosSigningKey
 genLeiosSigningKey = do
   seed <- arbitrarySeedOfSize (seedSizeDSIGN (Proxy @LeiosDSIGN))
   pure $ genKeyDSIGN seed
+
+-- | Generate a pool ID from a uniformly random seed of the
+-- ID's expected size.
+genPoolId :: Gen (Hash Blake2b_224 ())
+genPoolId = do
+  seed <- arbitrarySeedOfSize (hashSize (Proxy @Blake2b_224))
+  pure . errorFail $ hashFromByteStringM $ getSeedBytes seed
 
 -- | Generate a real BLS 'LeiosSignature' by signing a random message with a
 -- freshly-generated signing key. Suitable as a byte-generator source for
@@ -93,14 +104,18 @@ genTestSeats = chooseInt (1, 16) >>= \n -> vectorOf n genSeat
 -- Keys are optionally derived per position based on the seat type.
 mkCommitteeFromTestSeats :: [(TestSeatType, Weight)] -> ([LeiosSigningKey], LeiosCommittee)
 mkCommitteeFromTestSeats testSeats =
-  (keys, LeiosCommittee . V.fromList $ zipWith seatInput keys testSeats)
+  (fst <$> pools, LeiosCommittee . V.fromList $ zipWith seatInput pools testSeats)
   where
-    keys = [genLeiosSigningKey `generateWith` i | i <- [0 .. length testSeats - 1]]
-    seatInput sk (seatType, w) =
-      LeiosSeat w $
-        case seatType of
-          NoKey -> SNothing
-          WithKey -> SJust $ deriveLeiosVerificationKey sk
+    pools = [genPool `generateWith` i | i <- [0 .. length testSeats - 1]]
+    genPool = (,) <$> genLeiosSigningKey <*> genPoolId
+    seatInput (sk, seatPool) (seatType, seatWeight) =
+      LeiosSeat
+        { seatVKey =
+            case seatType of
+              NoKey -> SNothing
+              WithKey -> SJust $ deriveLeiosVerificationKey sk
+        , ..
+        }
 
 -- | How a generated committee seat carries (or fails to carry) a key.
 data TestSeatType
@@ -125,17 +140,17 @@ instance Arbitrary TestSeatType where
 genLeiosCert :: Gen LeiosCert
 genLeiosCert = do
   n <- elements [1, 8, 9, 16, 17, 24]
-  sks <- vectorOf n genLeiosSigningKey
+  pools <- vectorOf n $ (,) <$> genLeiosSigningKey <*> genPoolId
   let committee =
         LeiosCommittee . V.fromList $
-          [LeiosSeat (1 % toInteger n) (SJust $ deriveLeiosVerificationKey sk) | sk <- sks]
+          [LeiosSeat (1 % toInteger n) (SJust $ deriveLeiosVerificationKey sk) pid | (sk, pid) <- pools]
   k <- chooseInt (1, n)
   signerIxs <- take k <$> shuffle [0 .. n - 1]
   msgLen <- choose (0, 64)
   msg <- genByteString msgLen
   let sigs =
         Map.fromList
-          [ (LeiosSeatId (fromIntegral @Int @Word16 i), signDSIGN () msg (sks !! i))
+          [ (LeiosSeatId (fromIntegral @Int @Word16 i), signDSIGN () msg (fst $ pools !! i))
           | i <- signerIxs
           ]
   case aggregateLeiosCert committee sigs of

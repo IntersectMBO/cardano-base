@@ -58,6 +58,7 @@ library testlib
     Test.Cardano.Crypto.Leios.Gen
 
   build-depends:
+    FailT,
     QuickCheck,
     cardano-base:testlib,
     cardano-crypto-class:{cardano-crypto-class, testlib},

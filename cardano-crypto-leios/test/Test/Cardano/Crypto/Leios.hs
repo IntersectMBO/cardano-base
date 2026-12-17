@@ -221,7 +221,7 @@ prop_verifyLeiosCert_rejects_oversized_committee :: Property
 prop_verifyLeiosCert_rejects_oversized_committee = property $ do
   n <- chooseInt (maxLeiosCommitteeSize + 1, maxLeiosCommitteeSize + 8)
   msg <- genMsg
-  let committee = LeiosCommittee $ V.replicate n (LeiosSeat 1 SNothing)
+  let (_sks, committee) = mkCommitteeFromTestSeats (replicate n (NoKey, 1))
       -- Exactly the length this committee demands, so the bitfield is not what fails.
       signers = BitField $ byteArrayFromList (replicate ((n + 7) `div` 8) (0xff :: Word8))
       sig = signDSIGN () msg (genLeiosSigningKey `generateWith` n)
@@ -275,7 +275,7 @@ prop_aggregateLeiosCert_bitfield_fits_max_committee :: Property
 prop_aggregateLeiosCert_bitfield_fits_max_committee = property $ do
   n <- chooseInt (maxLeiosCommitteeSize - 8, maxLeiosCommitteeSize + 8)
   msg <- genMsg
-  let committee = LeiosCommittee $ V.replicate n (LeiosSeat 0 SNothing)
+  let (_sks, committee) = mkCommitteeFromTestSeats (replicate n (NoKey, 0))
       sig = signDSIGN () msg (genLeiosSigningKey `generateWith` n)
       contributions = Map.singleton (LeiosSeatId 0) sig
   pure . counterexample ("committee of " <> show n <> " seats") $
