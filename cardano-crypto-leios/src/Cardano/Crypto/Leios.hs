@@ -74,33 +74,25 @@ import Cardano.Crypto.DSIGN (
 import Cardano.Crypto.DSIGN.BLS12381 (BLS12381MinSigDSIGN)
 import Cardano.Crypto.Util (SignableRepresentation)
 import Control.DeepSeq (NFData)
-import Control.Monad (forM_, when)
+import Control.Monad (when)
 import Data.Array.Byte (ByteArray)
 import Data.Bifunctor (first)
-import Data.Bits (setBit, shiftR, testBit, (.&.))
+import qualified Data.Bitmap.Strict as Bitmap
 import Data.ByteString (ByteString)
 import Data.Coerce (coerce)
 import Data.Data (Proxy (..))
 import Data.Function ((&))
+import qualified Data.IntSet as IntSet
 import Data.List.NonEmpty (NonEmpty, nonEmpty)
 import Data.Map.Strict (Map)
 import qualified Data.Map.Strict as Map
 import Data.Maybe (isNothing)
 import Data.Maybe.Strict (StrictMaybe (..))
-import Data.Primitive.ByteArray (
-  fillByteArray,
-  indexByteArray,
-  newByteArray,
-  readByteArray,
-  runByteArray,
-  sizeofByteArray,
-  writeByteArray,
- )
 import Data.Text (Text)
 import qualified Data.Text as T
 import Data.Vector.Strict (Vector)
 import qualified Data.Vector.Strict as V
-import Data.Word (Word16, Word8)
+import Data.Word (Word16)
 import GHC.Generics (Generic)
 import GHC.Stack (HasCallStack)
 import NoThunks.Class (NoThunks, OnlyCheckWhnfNamed (..))
@@ -237,7 +229,9 @@ data LeiosCert = LeiosCert
   deriving anyclass (NFData, NoThunks)
 
 data AggregationError
-  = -- | One or more voter indices in the sigs are past the committee bound.
+  = -- | No signature to aggregate: a certificate names at least one signer.
+    NoSigners
+  | -- | One or more voter indices in the sigs are past the committee bound.
     VoterIdsOutOfBounds (NonEmpty LeiosSeatId)
   | -- | The certificate would have more than 'maxLeiosCommitteeSize' seats, so
     -- 'LeiosSeatId' cannot address all of them.
@@ -263,31 +257,20 @@ aggregateLeiosCert committee sigs = do
   case nonEmpty outOfBoundsVoterIds of
     Just vs -> Left (VoterIdsOutOfBounds vs)
     Nothing -> pure ()
+  signerIds <- maybe (Left NoSigners) Right $ nonEmpty (Map.keys sigs)
   leiosCertSignature <-
     first (BLSAggregationFailed . T.pack) $
       aggregateSigsDSIGN (Map.elems sigs)
-  pure LeiosCert {leiosCertSigners, leiosCertSignature}
+  -- Every seat is in range, so the bitmap cannot fail to build.
+  signers <-
+    maybe (Left (VoterIdsOutOfBounds signerIds)) Right $
+      Bitmap.fromIndices n (coerce @(NonEmpty LeiosSeatId) @(NonEmpty Word16) signerIds)
+  pure LeiosCert {leiosCertSigners = BitField (Bitmap.bitmapRawByteArray signers), leiosCertSignature}
   where
     outOfBoundsVoterIds =
       [vid | vid <- Map.keys sigs, isNothing $ resolveLeiosSeat committee vid]
 
-    -- Builds directly into a mutable 'ByteArray' via a single allocation and
-    -- writes one bit per member of the input set.
-    leiosCertSigners = BitField $ runByteArray $ do
-      mba <- newByteArray len
-      fillByteArray mba 0 len 0
-      forM_ (Map.keys sigs) $ \(LeiosSeatId i) -> do
-        let idx = fromIntegral @Word16 @Int i
-        when (idx < n) $ do
-          let byteIx = idx `shiftR` 3
-              bitIx = 7 - (idx .&. 7)
-          b <- readByteArray @Word8 mba byteIx
-          writeByteArray mba byteIx (b `setBit` bitIx)
-      pure mba
-
     n = leiosCommitteeSize committee
-
-    len = (n + 7) `div` 8
 
 data VerificationError
   = -- | 'leiosCertSigners' is not @⌈leiosCommitteeSize\/8⌉@ bytes, so its bits do
@@ -325,15 +308,21 @@ verifyLeiosCert ::
   Either VerificationError Weight
 verifyLeiosCert committee weightRequired msg cert = do
   -- Judge the committee before judging the bitfield against it: past this bound a
-  -- seat index no longer fits the 'Word16' that 'bitFieldMembers' casts to, so
+  -- seat index no longer fits the 'Word16' that 'LeiosSeatId' casts to, so
   -- bits would silently wrap onto the wrong seats.
   when (n > maxLeiosCommitteeSize) $
     Left (MalformedCommittee n)
   -- Bitfield length is fixed at ⌈committee/8⌉ bytes; anything else is malformed.
-  when (sizeofByteArray (bitFieldBytes cert.leiosCertSigners) /= (n + 7) `div` 8) $
-    Left MalformedSigners
+  -- Padding bits after the last seat are ignored.
+  signers <-
+    maybe (Left MalformedSigners) Right $
+      Bitmap.mkBitmap n (Bitmap.maskPadding n (bitFieldBytes cert.leiosCertSigners))
   -- Set bits are in-bounds by construction, so each resolves to a keyed or keyless seat.
-  let seats = [(vid, resolveLeiosSeat committee vid) | vid <- bitFieldMembers cert.leiosCertSigners]
+  let seats =
+        [ (vid, resolveLeiosSeat committee vid)
+        | i <- IntSet.toAscList (Bitmap.toIndices signers)
+        , let vid = LeiosSeatId (fromIntegral @Int @Word16 i)
+        ]
   -- Reject all keyless-seat bits up front, before any weight is counted.
   case nonEmpty [vid | (vid, Just (LeiosSeat _ SNothing)) <- seats] of
     Just keyless -> Left (SignerWithoutKey keyless)
@@ -355,16 +344,6 @@ verifyLeiosCert committee weightRequired msg cert = do
       case vk of
         SJust k -> (w + w', k : ks)
         SNothing -> (w, ks)
-
-    bitFieldMembers (BitField ba) =
-      [ LeiosSeatId (fromIntegral @Int @Word16 globalIx)
-      | byteIx <- [0 .. sizeofByteArray ba - 1]
-      , let byte = indexByteArray ba byteIx :: Word8
-      , bitIx <- [0 .. 7]
-      , let globalIx = byteIx * 8 + bitIx
-      , globalIx < n
-      , testBit byte (7 - bitIx)
-      ]
 
 -- | A 'LeiosCert' signers bitfield: @⌈leiosCommitteeSize\/8⌉@ bytes, MSB-first,
 -- bit @i@ set iff seat @i@ signed. Newtype so it isn't confused with raw bytes.
