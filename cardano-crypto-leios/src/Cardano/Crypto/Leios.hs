@@ -3,15 +3,18 @@
 {-# LANGUAGE DeriveAnyClass #-}
 {-# LANGUAGE DeriveGeneric #-}
 {-# LANGUAGE DerivingVia #-}
+{-# LANGUAGE FlexibleInstances #-}
 {-# LANGUAGE GeneralizedNewtypeDeriving #-}
 {-# LANGUAGE NamedFieldPuns #-}
 {-# LANGUAGE OverloadedRecordDot #-}
 {-# LANGUAGE OverloadedStrings #-}
 {-# LANGUAGE RoleAnnotations #-}
+{-# LANGUAGE ScopedTypeVariables #-}
 {-# LANGUAGE TypeApplications #-}
 {-# LANGUAGE TypeData #-}
 {-# LANGUAGE TypeFamilies #-}
 {-# LANGUAGE UndecidableInstances #-}
+{-# OPTIONS_GHC -Wno-orphans #-}
 
 -- | Leios cryptographic types and operations per CIP-164 (BLS12-381 MinSig).
 -- Defines the on-chain 'LeiosCert'; the off-chain 'LeiosVote' lives elsewhere.
@@ -74,13 +77,16 @@ import Cardano.Crypto.DSIGN (
 import Cardano.Crypto.DSIGN.BLS12381 (BLS12381MinSigDSIGN)
 import Cardano.Crypto.Util (SignableRepresentation)
 import Control.DeepSeq (NFData)
-import Control.Monad (forM_, when)
+import Control.Monad (forM_, when, (<=<))
+import Data.Aeson (FromJSON (..), ToJSON (..))
+import qualified Data.Aeson as Aeson
 import Data.Array.Byte (ByteArray)
 import Data.Bifunctor (first)
 import Data.Bits (setBit, shiftR, testBit, (.&.))
 import Data.ByteString (ByteString)
+import qualified Data.ByteString.Base16 as B16
 import Data.Coerce (coerce)
-import Data.Data (Proxy (..))
+import Data.Data (Proxy (..), Typeable, typeRep)
 import Data.Function ((&))
 import Data.List.NonEmpty (NonEmpty, nonEmpty)
 import Data.Map.Strict (Map)
@@ -98,6 +104,7 @@ import Data.Primitive.ByteArray (
  )
 import Data.Text (Text)
 import qualified Data.Text as T
+import qualified Data.Text.Encoding as T
 import Data.Vector.Strict (Vector)
 import qualified Data.Vector.Strict as V
 import Data.Word (Word16, Word8)
@@ -135,7 +142,23 @@ instance FixedSizeCodec (LeiosVerificationKey pp) where
   rawEncodeFixedSized = rawEncodeFixedSized . unLeiosVerificationKey
   rawDecodeFixedSized = fmap LeiosVerificationKey . rawDecodeFixedSized
 
+instance ToJSON (LeiosVerificationKey pp) where
+  toJSON = toJSON . T.decodeLatin1 . B16.encode . rawEncodeFixedSized
+
+instance Typeable pp => FromJSON (LeiosVerificationKey pp) where
+  parseJSON =
+    Aeson.withText ("LeiosVerificationKey " <> show (typeRep (Proxy @pp))) $
+      rawDecodeFixedSized <=< either fail pure . B16.decode . T.encodeUtf8
+
 type LeiosProofOfPossession = PossessionProofDSIGN LeiosDSIGN
+
+instance ToJSON LeiosProofOfPossession where
+  toJSON = toJSON . T.decodeLatin1 . B16.encode . rawEncodeFixedSized
+
+instance FromJSON LeiosProofOfPossession where
+  parseJSON =
+    Aeson.withText "LeiosProofOfPossession" $
+      rawDecodeFixedSized <=< either fail pure . B16.decode . T.encodeUtf8
 
 verifyLeiosPossessionProof ::
   LeiosVerificationKey UnprovenPossession ->
